@@ -1,22 +1,27 @@
 
 (()=>{
-const files={"chip.jpg":"assets/chip.jpg","chip.mp4":"assets/chip.mp4","dell-hero.jpg":"assets/dell-hero.jpg","dell-hero.mp4":"assets/dell-hero.mp4","dell-alt.jpg":"assets/dell-alt.jpg","dell-alt.mp4":"assets/dell-alt.mp4","dell-third.jpg":"assets/dell-third.jpg","dell-third.mp4":"assets/dell-third.mp4","rog-hero.jpg":"assets/rog-hero.jpg","rog-hero.mp4":"assets/rog-hero.mp4","rog-alt.jpg":"assets/rog-alt.jpg","rog-alt.mp4":"assets/rog-alt.mp4","rog-third.jpg":"assets/rog-third.jpg","rog-third.mp4":"assets/rog-third.mp4"};
+const files={"chip.jpg":"assets/chip.jpg","chip.mp4":"assets/chip.mp4","dell-alt.jpg":"assets/dell-alt.jpg","dell-alt.mp4":"assets/dell-alt.mp4","dell-badge.jpg":"assets/dell-badge.jpg","dell-badge.mp4":"assets/dell-badge.mp4","dell-cpu.jpg":"assets/dell-cpu.jpg","dell-cpu.mp4":"assets/dell-cpu.mp4","dell-hero.jpg":"assets/dell-hero.jpg","dell-hero.mp4":"assets/dell-hero.mp4","dell-third.jpg":"assets/dell-third.jpg","dell-third.mp4":"assets/dell-third.mp4","dell-tvc.mp4":"assets/dell-tvc.mp4","rog-alt.jpg":"assets/rog-alt.jpg","rog-alt.mp4":"assets/rog-alt.mp4","rog-badge.jpg":"assets/rog-badge.jpg","rog-badge.mp4":"assets/rog-badge.mp4","rog-cpu.jpg":"assets/rog-cpu.jpg","rog-cpu.mp4":"assets/rog-cpu.mp4","rog-hero.jpg":"assets/rog-hero.jpg","rog-hero.mp4":"assets/rog-hero.mp4","rog-third.jpg":"assets/rog-third.jpg","rog-third.mp4":"assets/rog-third.mp4","rog-tvc.mp4":"assets/rog-tvc.mp4"};
 const products={
  rog:{name:'ROG G700',type:'游戏主机',cpu:'Intel Core Ultra 7',scenes:['模拟赛车房','极客装机台','电竞赛场'],film:'入座，准备发车。',end:'third',note:'从赛车方向盘切进机身，最后回到赛场上的 RGB 侧透机箱。'},
  dell:{name:'Dell Precision 3680 Tower',type:'塔式工作站',cpu:'Intel Core i7',scenes:['电影调色室','开发联调工位','建筑设计办公室'],film:'这一帧，再暖一点。',end:'hero',note:'从剪辑师的调色台进入处理器，再回到屏幕上那一帧落日。'}
 };
 const params=new URLSearchParams(location.search);
 const valid=(obj,k)=>Object.hasOwn(obj,k);
-const modes={pgc:'PGC 案例库',plan:'导演台',canvas:'无限画布'};
+const modes={image:'基础产品',clip:'单镜头视频',director:'15 秒配乐样片',film:'自动成片',pgc:'PGC 案例库',plan:'导演台',canvas:'无限画布'};
 let model=valid(products,params.get('host'))?params.get('host'):'dell';
 let room=valid(modes,params.get('room'))?params.get('room'):'pgc';
+const keys=['hero','alt','third','cpu','chip','badge'];let chosen='hero',chapter=0;
 const $=id=>document.getElementById(id);
 const file=(k,ext)=>files[(k==='chip'?'chip':model+'-'+k)+'.'+ext];
+const title=k=>[...products[model].scenes,'主板 CPU 推近','芯片封装分层','Intel 机箱贴纸'][keys.indexOf(k)];
+const filmKeys=()=>['hero','cpu','chip','badge',products[model].end];
+const filmTitles=()=>['使用场景','主板 CPU','芯片爆炸视角','Intel 贴纸','整机收尾'];
 const button=(action,v,label,on,cls='choice')=>'<button type="button" class="'+cls+'" data-action="'+action+'" data-val="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
 function updateUrl(){
  const u=new URL(location.href);u.hash='';u.searchParams.set('host',model);u.searchParams.set('room',room);
  try{history.replaceState(null,'',u)}catch{}
 }
+function markChapter(n){chapter=n;document.querySelectorAll('[data-action="seek"]').forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
 /*!
 
 JSZip v3.10.1 - A JavaScript class for generating and reading zip files
@@ -65,7 +70,34 @@ function classify(anchor,id){
  return 'human';
 }
 
-const deskData={"line":"assets/tower-outline.png","clay":"assets/tower-clay.webp","posters":{"dell-hero_product":"assets/dell-hero_product.jpg","dell-third_product":"assets/dell-third_product.jpg","dell-alt_product":"assets/dell-alt_product.jpg","rog-third_product":"assets/rog-third_product.jpg","rog-hero_product":"assets/rog-hero_product.jpg","rog-alt_product":"assets/rog-alt_product.jpg"}};
+// Each independent fragment contains 72 frames at 24 fps on the same H.264 track.
+function assembleFilm(init, fragments) {
+  const bytes = entry => new Uint8Array(entry);
+  const parts = [bytes(init)];
+  fragments.forEach((entry, index) => {
+    const raw = bytes(entry);
+    const view = new DataView(raw.buffer);
+    function visit(from, end) {
+      for (let at = from; at + 8 <= end;) {
+        const size = view.getUint32(at);
+        if (size < 8 || size > end - at) throw Error('无法读取镜头文件');
+        const type = String.fromCharCode(...raw.subarray(at + 4, at + 8));
+        if (type === 'moof' || type === 'traf') visit(at + 8, at + size);
+        if (type === 'mfhd') view.setUint32(at + 12, index + 1);
+        if (type === 'tfdt') {
+          const offset = at + (raw[at + 8] === 1 ? 16 : 12);
+          view.setUint32(offset, index * 72000);
+        }
+        at += size;
+      }
+    }
+    visit(0, raw.length);
+    parts.push(raw);
+  });
+  return new Blob(parts, {type:'video/mp4'});
+}
+
+const deskData={"line":"assets/tower-outline.png","clay":"assets/tower-clay.webp","fragments":{"init":"assets/film-init.mp4","dell-alt_product":"assets/film-dell-alt_product.m4s","dell-alt_scene":"assets/film-dell-alt_scene.m4s","dell-hero_product":"assets/film-dell-hero_product.m4s","dell-hero_scene":"assets/film-dell-hero_scene.m4s","dell-third_product":"assets/film-dell-third_product.m4s","dell-third_scene":"assets/film-dell-third_scene.m4s","rog-alt_product":"assets/film-rog-alt_product.m4s","rog-alt_scene":"assets/film-rog-alt_scene.m4s","rog-hero_product":"assets/film-rog-hero_product.m4s","rog-hero_scene":"assets/film-rog-hero_scene.m4s","rog-third_product":"assets/film-rog-third_product.m4s","rog-third_scene":"assets/film-rog-third_scene.m4s"},"posters":{"rog-alt_scene":"assets/rog-alt_scene.jpg","dell-hero_product":"assets/dell-hero_product.jpg","rog-third_scene":"assets/rog-third_scene.jpg","dell-third_product":"assets/dell-third_product.jpg","dell-alt_product":"assets/dell-alt_product.jpg","dell-hero_scene":"assets/dell-hero_scene.jpg","rog-third_product":"assets/rog-third_product.jpg","dell-alt_scene":"assets/dell-alt_scene.jpg","rog-hero_product":"assets/rog-hero_product.jpg","rog-hero_scene":"assets/rog-hero_scene.jpg","rog-alt_product":"assets/rog-alt_product.jpg","dell-third_scene":"assets/dell-third_scene.jpg"}};
 const templates={
  clay:{title:'白模定机位',type:'白模',desc:'先确认轮廓、比例和机位，再替换成同角度的材质渲染。',source:'塔式机品类白模',use:'产品造型与外观段',key:'clay'},
  line:{title:'轮廓线稿',type:'线稿',desc:'用线稿安排主体位置与留白，给后续渲染留出构图参考。',source:'同机位轮廓参考',use:'外观介绍与版式预演',key:'line'},
@@ -131,7 +163,7 @@ const opts=(list,current)=>list.map(([key,label])=>'<option value="'+htmlText(ke
 const selectField=(id,label,choices,value)=>'<label>'+label+'<select id="'+id+'">'+opts(choices,value)+'</select></label>';
 const modNames={film:'自动成片',pgc:'PGC 案例库',plan:'导演台',canvas:'无限画布'};
 const projectKey=()=>'kairos.pgc.public.canvas.v1.'+model;
-const deskCache=new Map();
+const deskCache=new Map(), filmCache=new Map();
 let liveUrls=[],generation=null,deskNotice='',pgcSelected='clay',planFocus=0;
 const scenes=['hero','alt','third'];
 function docState(){
@@ -179,6 +211,43 @@ function modal(title,view,actions=''){
  dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
 }
 function downloadDesk(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click()}
+const filmBuffers=new Map(),filmRequests=new Map();
+async function loadFilmPart(key){
+ if(filmBuffers.has(key))return;
+ if(!filmRequests.has(key)){
+  const request=fetch(deskData.fragments[key]).then(response=>{
+   if(!response.ok)throw Error('镜头文件读取失败，请重新生成。');
+   return response.arrayBuffer();
+  }).then(buffer=>filmBuffers.set(key,new Uint8Array(buffer))).finally(()=>filmRequests.delete(key));
+  filmRequests.set(key,request);
+ }
+ return filmRequests.get(key);
+}
+async function composeSelection(button){
+ const sku=model, f=filmCache.get(sku);
+ const sequence=filmRecipe(f.scene,f.strategy,f.count);
+ const validSelection=()=>room==='film'&&model===sku&&button.isConnected;
+ button.disabled=true;notice('正在读取镜头并组接…');
+ try{
+  await Promise.all(['init',...sequence.map(([scene,kind])=>sku+'-'+scene+'_'+kind)].map(loadFilmPart));
+  if(!validSelection())return;
+  f.ready=true;deskNotice='已按当前设置合成短片。';redrawDesk();
+ }catch(error){if(validSelection())notice(error.message)}
+ finally{button.disabled=false}
+}
+function filmRecipe(scene,strategy,count){
+ const next=scenes[(scenes.indexOf(scene)+1)%3],last=scenes[(scenes.indexOf(scene)+2)%3];
+ const order=strategy==='detail'?[[scene,'product'],[scene,'scene'],[next,'product'],[last,'scene'],[last,'product']]:[[scene,'scene'],[scene,'product'],[next,'scene'],[next,'product'],[last,'scene']];
+ return order.slice(0,count);
+}
+function filmPane(){
+ const f=filmCache.get(model)||{scene:scenes.includes(chosen)?chosen:'hero',strategy:'scene',count:5};filmCache.set(model,f);
+ const seq=filmRecipe(f.scene,f.strategy,f.count);
+ let src='';
+ if(f.ready){const bytes=seq.map(([s,k])=>filmBuffers.get(model+'-'+s+'_'+k));src=trackUrl(assembleFilm(filmBuffers.get('init'),bytes))}
+ const controls=selectField('filmScene','首镜场景',scenes.map((s,i)=>[s,products[model].scenes[i]]),f.scene)+selectField('filmStyle','讲述顺序',[['scene','从场景带到产品'],['detail','先看外观细节']],f.strategy)+selectField('filmLength','成片时长',[['3','9 秒 · 三镜'],['5','15 秒 · 五镜']],String(f.count));
+ return head('用产品素材自动成片','选好开场和讲述顺序，工作台会把当前产品的镜头剪成一条可下载的横版短片。')+'<div class="desk-layout"><section class="desk-card">'+(src?'<video class="desk-hero" controls playsinline src="'+src+'" poster="'+deskData.posters[model+'-'+seq[0][0]+'_'+seq[0][1]]+'"></video>':mediaTag({img:deskData.posters[model+'-'+seq[0][0]+'_'+seq[0][1]]}))+'<h3>剪辑顺序</h3><div class="timeline-thumbs">'+seq.map(([s,k],i)=>'<span>'+i*3+'–'+(i+1)*3+' 秒 · '+products[model].scenes[scenes.indexOf(s)]+(k==='product'?'近景':'全景')+'</span>').join('')+'</div></section><section class="desk-card"><h2>成片设置</h2>'+controls+'<p>每镜 3 秒，960 × 540，24 fps，无声 MP4。可另配口播或音乐。</p><div class="desk-tools">'+press('compose',src?'重新成片':'生成短片','primary')+(src?'<a class="desk-btn" href="'+src+'" download="'+model+'_'+f.scene+'_'+f.strategy+'_'+f.count*3+'s.mp4">下载 MP4</a>':'')+'</div><h3>已有创意样片</h3>'+press('legacy','看 15 秒配乐版')+'</section></div>';
+}
 function pgcPane(){
  return head('PGC 模板案例库','预览线稿、结构和运镜案例，再套用到导演方案的指定分镜。')+pgcCards();
 }
@@ -236,13 +305,14 @@ function applyToRow(k){
  modal('套用「'+templates[k].title+'」', '<p>'+htmlText(templates[k].desc)+'</p>'+(eligible.length?'<label>放在哪一句　<select id="templateTarget">'+opts(eligible.map(([r,i])=>[String(i),spanOf(r,i)+' '+r.line]),String(eligible[0][1]))+'</select></label>':'<p>当前脚本还没有外观或场景段落，请先去导演台补一句。</p>'),eligible.length?press('use-at','应用到导演方案','primary','data-key="'+k+'"'):press('show-plan','打开导演台'));
 }
 function renderDesk(){
- const pane=room==='pgc'?pgcPane():room==='plan'?planPane():canvasPane();
+ const pane=room==='film'?filmPane():room==='pgc'?pgcPane():room==='plan'?planPane():canvasPane();
  $('desk').innerHTML=pane+'<p id="deskStatus" class="desk-status" role="status">'+htmlText(deskNotice)+'</p>';if(room==='canvas')mountCanvas();
 }
 function redrawDesk(){leaveDesk();renderDesk()}
 document.addEventListener('change',e=>{
  const el=e.target;if(!el.closest('#desk'))return;
- if(el.id==='deskSku'){model=el.value;deskNotice='';updateUrl();draw();return}
+ if(el.id==='deskSku'){model=el.value;chosen='hero';deskNotice='';updateUrl();draw();return}
+ if(['filmStyle','filmScene','filmLength'].includes(el.id)){const f=filmCache.get(model);Object.assign(f,{scene:$('filmScene').value,strategy:$('filmStyle').value,count:Number($('filmLength').value),ready:false});redrawDesk();return}
  if(el.dataset.templateRow!==undefined){setTemplate(docState().rows[Number(el.dataset.templateRow)],el.value||null);saveDesk();deskNotice='模板已用于这段脚本。';redrawDesk()}
 });
 document.addEventListener('input',e=>{if(e.target.id==='deskScript'||e.target.id==='deskBrief'){docState()[e.target.id==='deskScript'?'script':'brief']=e.target.value;saveDesk()}});
@@ -250,6 +320,8 @@ function applyScript(){try{readPlan(docState());saveDesk();return true}catch(err
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-do]');if(!b)return;const cmd=b.dataset.do,k=b.dataset.key;
  if(cmd==='close')$('deskDialog')?.close();
+ else if(cmd==='compose'){composeSelection(b)}
+ else if(cmd==='legacy')go('director');
  else if(cmd==='filter-pgc'){pgcFilter=b.dataset.filter;redrawDesk();document.querySelector('[data-do=filter-pgc][aria-pressed=true]')?.focus()}
  else if(cmd==='preview-template')previewPgc(k);
  else if(cmd==='apply-template')applyToRow(k);
@@ -466,19 +538,43 @@ document.addEventListener('click',async e=>{
  }
 });
 
-
-function go(next){
- if(!valid(modes,next))return;
- room=next;updateUrl();draw();
+function go(next) {
+ room=next;chapter=0;updateUrl();draw();
 }
 function draw(){
- document.title='Kairos · '+modes[room];
- $('areas').innerHTML=Object.entries(modes).map(([id,label])=>button('area',id,label,room===id,'area')).join('');
- leaveDesk();renderDesk();
+ const p=products[model],director=room==='director',isImage=room==='image';
+ const advanced=['film','pgc','plan','canvas'].includes(room);
+ document.title='Kairos Creative Studio · '+(advanced?modNames[room]:director?'15 秒创意样片':'基础产品');
+ const activeArea=room==='clip'?'image':room==='director'?'film':room;
+ $('areas').innerHTML=[['image','基础产品'],['film','自动成片'],['pgc','PGC 案例库'],['plan','导演台'],['canvas','无限画布']].map(([id,label])=>button('area',id,label,activeArea===id,'area')).join('');
+ $('basic').hidden=advanced;$('desk').hidden=!advanced;
+ leaveDesk();if(advanced){const previous=$('frame').querySelector('video');if(previous)previous.pause();renderDesk();return;}
+ $('desk').replaceChildren();
+ $('series').textContent=director?'创意导演 / 主机广告片':'产品外观素材 / 主机';
+ $('headline').textContent=p.name;$('rooms').innerHTML=(director?[['film','自动成片'],['director','15 秒样片']]:[['image','产品图'],['clip','单镜头视频']]).map(([id,label])=>button('room',id,label,id===room,'room')).join('');
+ $('models').innerHTML=Object.entries(products).map(([k,v])=>button('model',k,'<img alt="" src="'+files[k+'-hero.jpg']+'"><span><strong>'+v.type+'</strong><small>'+v.name+'</small></span>',k===model,'model')).join('');
+ $('settings').innerHTML=director?'<h3>创意脚本</h3><strong>'+p.film+'</strong><p class="notes">'+p.note+'</p>':[['使用场景',keys.slice(0,3)],['硬件镜头',keys.slice(3)]].map(([label,list])=>'<h3>'+label+'</h3><div class="choices">'+list.map(k=>button('shot',k,title(k),chosen===k)).join('')+'</div>').join('');
+ $('note').textContent=p.cpu+(model==='rog'?' 265F':'-14700')+' · '+(director?'五个分镜，含配乐':isImage?'横版营销图':'4 秒单镜头');
+ const asset=director?'tvc':chosen,ext=isImage?'jpg':'mp4',url=file(asset,ext);
+ const node=document.createElement(isImage?'img':'video');
+ if(isImage)node.alt=p.name+' · '+title(chosen);else{node.controls=true;node.playsInline=true;node.preload='metadata';node.poster=file(director?'hero':chosen,'jpg');node.setAttribute('aria-label',director?p.film:title(chosen));if(director)node.ontimeupdate=()=>markChapter(Math.min(4,Math.floor(node.currentTime/3)))}
+ const previous=$('frame').querySelector('video');if(previous)previous.pause();
+ node.src=url;$('frame').replaceChildren(node);
+ $('shotTitle').textContent=director?p.film:title(chosen);
+ $('shotInfo').textContent=director?'15 秒 · 16:9 · 原创配乐':isImage?'场景与产品静帧':'4 秒 · 16:9';
+ $('download').href=url;$('download').download=p.name+'_'+(director?'15秒创意短片':title(chosen))+'.'+ext;$('download').textContent=isImage?'下载 JPG':'下载 MP4';
+ const issue=director?'含未核对的硬件镜头，供内部评审':chosen==='badge'?(model==='dell'?'原图为普通 i7；本订单列出 i7 vPro Enterprise 标签。':'贴纸原件与实机落位待核对。'):chosen==='cpu'?'生成刻字和顶面轮廓待换成对应型号实拍。':chosen==='chip'?'两机共用分层示意，不能展示具体型号的内部结构。':'';
+ if(issue){$('shotInfo').textContent=issue;$('download').textContent=isImage?'下载示意图':'下载评审样片';$('download').download='内部示意_'+$('download').download}
+ $('railTitle').textContent=director?'广告片分镜':'镜头库';$('railInfo').textContent=director?'点击分镜跳转播放':'3 个场景 · 3 个硬件镜头';
+ const list=director?filmKeys():keys;
+ $('tiles').innerHTML=list.map((k,i)=>button(director?'seek':'shot',director?i:k,'<img alt="" src="'+file(k,'jpg')+'"><span>'+(director?String(i*3).padStart(2,'0')+'s　'+filmTitles()[i]:title(k))+'</span>',director?chapter===i:k===chosen,'tile')).join('');
 }
 document.addEventListener('click',e=>{
- const item=e.target.closest('[data-action="area"]');
- if(item)go(item.dataset.val);
+ const b=e.target.closest('[data-action]');if(!b)return;const {action,val}=b.dataset;
+ if(action==='area'){go(val);return}
+ if(action==='seek'){const v=$('frame').querySelector('video');if(!v)return;const t=Number(val)*3;const seek=()=>{v.currentTime=t;v.play().catch(()=>{});markChapter(Number(val))};if(v.readyState)seek();else v.addEventListener('loadedmetadata',seek,{once:true});return}
+ if(action==='model'){model=val;chosen='hero'}else if(action==='room')room=val;else if(action==='shot')chosen=val;else return;
+ chapter=0;updateUrl();draw()
 });
 draw();
 })();
